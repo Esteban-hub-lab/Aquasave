@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#04120c">
+  <title>Soil Moisture Automated Agricultural Watering Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .dashboard-locked {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.98);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .dashboard-reveal {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+  </style>
+</head>
+<body oncontextmenu="event.preventDefault(); return false;">
+
+  <!-- 3D CYBERNETIC WELCOME GATEWAY OVERLAY -->
+  <div id="welcomeOverlay" class="welcome-overlay" oncontextmenu="event.preventDefault(); return false;">
+    <div class="welcome-shell">
+
+      <!-- SQUARE FRAME: Logo + Tag + Title + Subtitle -->
+      <div class="welcome-frame">
+        <div class="welcome-ring-wrap">
+          <div class="welcome-ring-outer"></div>
+          <div class="welcome-ring-inner"></div>
+          <img src="{{ url_for('static', filename='banner.jpg') }}" alt="System Core" class="welcome-logo">
+        </div>
+        <div class="welcome-tag">BSIT BLOCK C - GROUP 7</div>
+        <h1 class="welcome-title">Soil Moisture Automated Agricultural Watering System</h1>
+        <p class="welcome-sub">Biometric Access Required</p>
+      </div>
+
+      <!-- BELOW THE SQUARE FRAME: Fingerprint Scanner -->
+      <div class="fp-section">
+        <button
+          id="fpScannerBtn"
+          type="button"
+          class="fp-scanner-btn"
+          aria-label="Scan Fingerprint to Unlock Dashboard"
+          oncontextmenu="event.preventDefault(); return false;"
+          onpointerdown="startFingerprintScan(event)"
+          onpointerup="stopFingerprintScan()"
+          onpointerleave="stopFingerprintScan()"
+          onpointercancel="stopFingerprintScan()"
+        >
+          <svg class="fp-svg" viewBox="0 0 64 76">
+            <path d="M18 28 C18 14, 46 14, 46 28" />
+            <path d="M12 32 C12 9, 52 9, 52 32 C52 46, 48 56, 42 65" />
+            <path d="M23 30 C23 21, 41 21, 41 30 C41 42, 37 52, 30 62" />
+            <path d="M28 32 C28 27, 36 27, 36 32 C36 40, 32 48, 25 56" />
+            <path d="M16 38 C16 48, 13 56, 9 62" />
+            <path d="M46 37 C46 46, 44 53, 40 59" />
+          </svg>
+          <div class="fp-scan-beam"></div>
+        </button>
+
+        <div class="fp-progress-track">
+          <div id="fpProgressFill" class="fp-progress-fill"></div>
+        </div>
+
+        <div id="fpStatusText" class="fp-status-text">PRESS &amp; HOLD FINGER TO SCAN</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MAIN DASHBOARD -->
+  <div id="mainDashboard" class="container dashboard-locked">
+    <div class="header">
+      <div class="header-content">
+        <div class="header-pic-frame">
+          <img src="{{ url_for('static', filename='banner.jpg') }}" alt="Project Photo" class="header-pic">
+        </div>
+        <div class="header-text header-text-glow">
+          <h2>Soil Moisture Automated Agricultural Watering System</h2>
+          <p>BSIT BLOCK C - GROUP 7</p>
+        </div>
+        <div class="header-actions">
+          <button id="fullscreenBtn" type="button" class="icon-chip" onclick="toggleFullscreen()" title="Toggle Fullscreen">
+            FULLSCREEN
+          </button>
+          <button id="voiceToggleBtn" type="button" class="voice-chip" onclick="toggleVoice()" title="Toggle AI Voice">
+            AI VOICE: ON
+          </button>
+          <button type="button" class="members-chip" onclick="openMembersPopup()" title="View Group Members">
+            MEMBERS
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert"></div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-title">SOIL MOISTURE</div>
+        <div class="card-value" id="moistureVal">--%</div>
+      </div>
+      <div class="card">
+        <div class="card-title">WATER PUMP</div>
+        <div class="card-value" id="pumpVal">-</div>
+      </div>
+      <div class="card">
+        <div class="card-title">ESP32 CONNECTION</div>
+        <div class="card-value" id="connVal">Offline</div>
+      </div>
+      <div class="card">
+        <div class="card-title">SOIL CONDITION</div>
+        <div class="card-value" id="condVal">-</div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <div class="section-header">
+        <div class="card-title">MOISTURE HISTORY (%)</div>
+        <span class="badge">Live Trend</span>
+      </div>
+      <canvas id="moistureChart" height="165"></canvas>
+    </div>
+
+    <div class="history-box">
+      <div class="section-header">
+        <div class="card-title">RECENT SENSOR LOGS</div>
+        <span class="badge">Last 15</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>TIME</th>
+            <th>MOISTURE</th>
+            <th>PUMP</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MEMBERS POPUP MODAL -->
+  <div id="membersPopup" class="members-modal-backdrop" onclick="handleBackdropClick(event)">
+    <div class="members-popup-card" onclick="event.stopPropagation()">
+      <div class="members-popup-top">
+        <div>
+          <div class="card-title">Group Members</div>
+          <span class="badge" style="margin-top: 4px; display: inline-block;">BSIT Block C - Group 7</span>
+        </div>
+        <button type="button" class="close-popup-btn" onclick="closeMembersPopup()">CLOSE</button>
+      </div>
+
+      <div class="roster-group-label">Leader</div>
+      <div class="leader-chat-card">
+        <div class="member-frame leader-frame">
+          <img src="{{ url_for('static', filename='leader.jpg') }}" alt="John Steve Amodia" onerror="this.src='{{ url_for('static', filename='banner.jpg') }}'">
+        </div>
+        <div class="member-meta">
+          <div class="member-title">John Steve Amodia</div>
+          <span class="member-role leader-role">Leader</span>
+        </div>
+      </div>
+
+      <div class="roster-group-label">Members</div>
+      <div class="members-chat-stack">
+        <div class="member-chat-item">
+          <div class="member-frame">
+            <img src="{{ url_for('static', filename='pacante.jpg') }}" alt="Rechelle Ann Pacante" onerror="this.src='{{ url_for('static', filename='banner.jpg') }}'">
+          </div>
+          <div class="member-meta">
+            <div class="member-title">Rechelle Ann Pacante</div>
+            <span class="member-role">Member</span>
+          </div>
+        </div>
+
+        <div class="member-chat-item">
+          <div class="member-frame">
+            <img src="{{ url_for('static', filename='carampatan.jpg') }}" alt="Floramae Carampatan" onerror="this.src='{{ url_for('static', filename='banner.jpg') }}'">
+          </div>
+          <div class="member-meta">
+            <div class="member-title">Floramae Carampatan</div>
+            <span class="member-role">Member</span>
+          </div>
+        </div>
+
+        <div class="member-chat-item">
+          <div class="member-frame">
+            <img src="{{ url_for('static', filename='lapuhapo.jpg') }}" alt="Kyle John Lapuhapo" onerror="this.src='{{ url_for('static', filename='banner.jpg') }}'">
+          </div>
+          <div class="member-meta">
+            <div class="member-title">Kyle John Lapuhapo</div>
+            <span class="member-role">Member</span>
+          </div>
+        </div>
+
+        <div class="member-chat-item">
+          <div class="member-frame">
+            <img src="{{ url_for('static', filename='mancao.jpg') }}" alt="Ailyn Mancao" onerror="this.src='{{ url_for('static', filename='banner.jpg') }}'">
+          </div>
+          <div class="member-meta">
+            <div class="member-title">Ailyn Mancao</div>
+            <span class="member-role">Member</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let voiceEnabled = true;
+    let lastSpokenPump = null;
+    let lastSpokenDry = null;
+    let systemInitialized = false;
+    let promptSpoken = false;
+
+    let scanTimer = null;
+    let scanProgress = 0;
+    let scanUnlocking = false;
+
+    let cachedRobotVoice = null;
+    let speechWarmedUp = false;
+
+    function openMembersPopup() {
+      enterFullscreenAuto();
+      const popup = document.getElementById('membersPopup');
+      if (popup) popup.classList.add('is-open');
+    }
+
+    function closeMembersPopup() {
+      const popup = document.getElementById('membersPopup');
+      if (popup) popup.classList.remove('is-open');
+    }
+
+    function handleBackdropClick(event) {
+      if (event.target.id === 'membersPopup') {
+        closeMembersPopup();
+      }
+    }
+
+    function loadRobotVoice() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        cachedRobotVoice = voices.find(v =>
+          /english/i.test(v.lang) && /(google|uk|us|male|daniel|alex|android)/i.test(v.name)
+        ) || voices.find(v => /en/i.test(v.lang)) || voices[0];
+      }
+    }
+
+    if ('speechSynthesis' in window) {
+      loadRobotVoice();
+      window.speechSynthesis.onvoiceschanged = () => {
+        loadRobotVoice();
+        sayFingerprintPromptOnce();
+      };
+    }
+
+    function isFullscreenActive() {
+      return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+
+    function enterFullscreenAuto() {
+      if (isFullscreenActive()) return;
+      const elem = document.documentElement;
+      if (elem.requestFullscreen) {
+        elem.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      } else if (elem.webkitRequestFullscreen) {
+        try { elem.webkitRequestFullscreen(); } catch (e) {}
+      }
+    }
+
+    function updateFullscreenButton() {
+      const btn = document.getElementById('fullscreenBtn');
+      if (!btn) return;
+      const active = isFullscreenActive();
+      btn.innerText = active ? 'EXIT FULL' : 'FULLSCREEN';
+      btn.classList.toggle('fs-active', active);
+    }
+
+    function toggleFullscreen() {
+      warmUpSpeechEngine();
+      if (!isFullscreenActive()) {
+        enterFullscreenAuto();
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+    }
+
+    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
+    function sayFingerprintPromptOnce() {
+      if (promptSpoken || systemInitialized || !voiceEnabled || !('speechSynthesis' in window)) return;
+      promptSpoken = true;
+      speakRobot('Hello Everyone!!!, Scan your fingerprint first before you enter.');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      enterFullscreenAuto();
+      updateFullscreenButton();
+      setTimeout(sayFingerprintPromptOnce, 200);
+    });
+
+    document.getElementById('welcomeOverlay').addEventListener('pointerdown', () => {
+      if (!systemInitialized) {
+        enterFullscreenAuto();
+        warmUpSpeechEngine();
+        if (!promptSpoken) {
+          sayFingerprintPromptOnce();
+        }
+      }
+    }, { passive: true });
+
+    function warmUpSpeechEngine() {
+      if (!('speechSynthesis' in window)) return;
+      loadRobotVoice();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+      if (!speechWarmedUp) {
+        speechWarmedUp = true;
+        const warmup = new SpeechSynthesisUtterance(' ');
+        warmup.volume = 0.01;
+        warmup.rate = 2.0;
+        window.speechSynthesis.speak(warmup);
+      }
+    }
+
+    function speakRobot(text) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+      window.speechSynthesis.cancel();
+
+      if (!cachedRobotVoice) loadRobotVoice();
+
+      const utter = new SpeechSynthesisUtterance(text);
+      if (cachedRobotVoice) utter.voice = cachedRobotVoice;
+      utter.pitch = 1.0;
+      utter.rate = 0.95;
+      utter.volume = 1.0;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function toggleVoice() {
+      enterFullscreenAuto();
+      voiceEnabled = !voiceEnabled;
+      const btn = document.getElementById('voiceToggleBtn');
+      btn.innerText = voiceEnabled ? 'AI VOICE: ON' : 'AI VOICE: OFF';
+      btn.classList.toggle('voice-off', !voiceEnabled);
+      if (voiceEnabled) {
+        if (!systemInitialized && !promptSpoken) {
+          promptSpoken = true;
+          speakRobot('Hello Everyone!!, Scan your fingerprint first before you enter.');
+        } else {
+          speakRobot('AI voice assistant activated.');
+        }
+      } else if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function startFingerprintScan(event) {
+      if (event) event.preventDefault();
+      if (systemInitialized || scanUnlocking) return;
+
+      enterFullscreenAuto();
+      warmUpSpeechEngine();
+
+      const btn = document.getElementById('fpScannerBtn');
+      const fill = document.getElementById('fpProgressFill');
+      const status = document.getElementById('fpStatusText');
+
+      btn.classList.add('scanning');
+      status.innerText = 'SCANNING BIOMETRIC PATTERN...';
+
+      clearInterval(scanTimer);
+      scanTimer = setInterval(() => {
+        scanProgress += 5;
+        if (scanProgress > 100) scanProgress = 100;
+        fill.style.width = scanProgress + '%';
+
+        if (scanProgress >= 100) {
+          clearInterval(scanTimer);
+          scanUnlocking = true;
+          btn.classList.remove('scanning');
+          btn.classList.add('verified');
+          status.innerText = 'FINGERPRINT VERIFIED — ACCESS GRANTED';
+          enterSystem();
+        }
+      }, 50);
+    }
+
+    function stopFingerprintScan() {
+      if (systemInitialized || scanUnlocking) return;
+      clearInterval(scanTimer);
+      scanProgress = 0;
+
+      const btn = document.getElementById('fpScannerBtn');
+      const fill = document.getElementById('fpProgressFill');
+      const status = document.getElementById('fpStatusText');
+
+      btn.classList.remove('scanning');
+      fill.style.width = '0%';
+      status.innerText = 'SCAN INTERRUPTED — HOLD FINGER AGAIN';
+      speakRobot('Just hold you finger until it Access Granted!!.');
+    }
+
+    function enterSystem() {
+      if (systemInitialized) return;
+      systemInitialized = true;
+      enterFullscreenAuto();
+
+      speakRobot('Hello Everyone Welcome to our SMAAWS Dashboard');
+
+      const overlay = document.getElementById('welcomeOverlay');
+      const dashboard = document.getElementById('mainDashboard');
+
+      overlay.classList.add('welcome-exit');
+      dashboard.classList.remove('dashboard-locked');
+      dashboard.classList.add('dashboard-reveal');
+
+      setTimeout(() => {
+        overlay.style.display = 'none';
+        chart.resize();
+      }, 300);
+    }
+
+    const ctx = document.getElementById('moistureChart').getContext('2d');
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          label: 'Moisture %',
+          data: [],
+          borderColor: '#00ff66',
+          backgroundColor: 'rgba(0, 255, 102, 0.18)',
+          pointBackgroundColor: '#ffffff',
+          pointBorderColor: '#00ff66',
+          pointRadius: 3.5,
+          borderWidth: 3,
+          fill: true,
+          tension: 0.35
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+          legend: {
+            labels: { color: '#b7f5ce', font: { weight: 'bold' } }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: '#a7ffcb' },
+            grid: { color: 'rgba(0, 255, 102, 0.12)' }
+          },
+          y: {
+            min: 0,
+            max: 100,
+            ticks: { color: '#a7ffcb' },
+            grid: { color: 'rgba(0, 255, 102, 0.12)' }
+          }
+        }
+      }
+    });
+
+    async function fetchData() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        if (!data.latest) return;
+
+        const m = data.latest.moisture;
+        const pump = data.latest.pump_status;
+        document.getElementById('moistureVal').innerText = m + '%';
+
+        const pumpEl = document.getElementById('pumpVal');
+        pumpEl.innerText = pump;
+        pumpEl.className = 'card-value ' + (pump === 'ON' ? 'pump-on' : 'pump-off');
+
+        const connEl = document.getElementById('connVal');
+        connEl.innerText = data.online ? 'Connected' : 'Offline';
+        connEl.className = 'card-value ' + (data.online ? 'online' : 'offline');
+
+        const isDry = m < 40;
+        const condEl = document.getElementById('condVal');
+        condEl.innerText = isDry ? 'Dry' : 'Moist';
+        condEl.style.color = isDry ? '#ff6b6b' : '#00ff66';
+
+        const alertBox = document.getElementById('alertBox');
+        if (isDry || pump === 'ON') {
+          alertBox.className = 'alert alert-dry';
+          alertBox.innerText = 'ALERT: Soil is dry (' + m + '%). Water pump is ' + pump + '.';
+        } else {
+          alertBox.className = 'alert';
+        }
+
+        if (systemInitialized && lastSpokenPump !== null && pump !== lastSpokenPump) {
+          if (pump === 'ON') {
+            speakRobot('Warning. Soil moisture is low at ' + m + ' percent. Water pump activated.');
+          } else {
+            speakRobot('Soil moisture optimal at ' + m + ' percent. Water pump deactivated.');
+          }
+        }
+        lastSpokenPump = pump;
+        lastSpokenDry = isDry;
+
+        const reversed = [...data.history].reverse();
+        chart.data.labels = reversed.map(r => r.timestamp.split(' ')[1]);
+        chart.data.datasets[0].data = reversed.map(r => r.moisture);
+        chart.update();
+
+        const tbody = document.getElementById('historyBody');
+        tbody.innerHTML = data.history.map(r =>
+          `<tr><td>${r.timestamp}</td><td><strong>${r.moisture}%</strong></td><td>${r.pump_status}</td></tr>`
+        ).join('');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    fetchData();
+    setInterval(fetchData, 3000);
+  </script>
+</body>
+</html>
